@@ -1,0 +1,188 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules
+  namespace: monitoring
+data:
+  alerts.yml: |
+    groups:
+      - name: titanic-api-alerts
+        rules:
+          # API Availability Alerts
+          - alert: APIDown
+            expr: up{job="titanic-api"} == 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Titanic API is down"
+              description: "Titanic API instance {{ $labels.instance }} has been down for more than 1 minute."
+              runbook_url: "https://docs.titanic-api.com/runbooks/api-down"
+
+          - alert: AllPodsDown
+            expr: sum(up{job="titanic-api"}) == 0
+            for: 30s
+            labels:
+              severity: critical
+            annotations:
+              summary: "All Titanic API pods are down"
+              description: "No healthy Titanic API pods are available. Immediate action required."
+              runbook_url: "https://docs.titanic-api.com/runbooks/all-pods-down"
+
+          # Error Rate Alerts
+          - alert: HighErrorRate
+            expr: |
+              sum(rate(flask_http_request_total{status=~"5.."}[5m]))
+              / sum(rate(flask_http_request_total[5m])) > 0.05
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "High error rate detected"
+              description: "Error rate is {{ $value | humanizePercentage }} (threshold: 5%)."
+              runbook_url: "https://docs.titanic-api.com/runbooks/high-error-rate"
+
+          - alert: ErrorRateIncreasing
+            expr: |
+              sum(rate(flask_http_request_total{status=~"5.."}[5m]))
+              / sum(rate(flask_http_request_total[5m])) > 0.01
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Error rate above normal"
+              description: "Error rate is {{ $value | humanizePercentage }} (threshold: 1%)."
+
+          # Latency Alerts
+          - alert: HighLatency
+            expr: |
+              histogram_quantile(0.95, sum(rate(flask_http_request_duration_seconds_bucket[5m])) by (le)) > 1
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "High API latency detected"
+              description: "P95 latency is {{ $value | humanizeDuration }} (threshold: 1s)."
+              runbook_url: "https://docs.titanic-api.com/runbooks/high-latency"
+
+          - alert: CriticalLatency
+            expr: |
+              histogram_quantile(0.99, sum(rate(flask_http_request_duration_seconds_bucket[5m])) by (le)) > 5
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Critical API latency"
+              description: "P99 latency is {{ $value | humanizeDuration }} (threshold: 5s)."
+              runbook_url: "https://docs.titanic-api.com/runbooks/critical-latency"
+
+          # Resource Utilization Alerts
+          - alert: HighMemoryUsage
+            expr: |
+              sum(container_memory_usage_bytes{container="api"})
+              / sum(container_spec_memory_limit_bytes{container="api"}) > 0.85
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "High memory usage"
+              description: "Memory usage is {{ $value | humanizePercentage }} of limit."
+
+          - alert: HighCPUUsage
+            expr: |
+              sum(rate(container_cpu_usage_seconds_total{container="api"}[5m]))
+              / sum(container_spec_cpu_quota{container="api"} / 100000) > 0.85
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "High CPU usage"
+              description: "CPU usage is {{ $value | humanizePercentage }} of limit."
+
+          # Pod Health Alerts
+          - alert: PodRestarting
+            expr: |
+              increase(kube_pod_container_status_restarts_total{container="api"}[1h]) > 3
+            for: 0m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Pod restarting frequently"
+              description: "Pod {{ $labels.pod }} has restarted {{ $value }} times in the last hour."
+              runbook_url: "https://docs.titanic-api.com/runbooks/pod-restarts"
+
+          - alert: PodNotReady
+            expr: |
+              kube_pod_status_ready{condition="false", pod=~"titanic-api.*"} == 1
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Pod not ready"
+              description: "Pod {{ $labels.pod }} has been not ready for more than 5 minutes."
+
+          # Database Connectivity Alerts
+          - alert: DatabaseConnectionFailed
+            expr: |
+              sum(rate(flask_http_request_total{endpoint="/ready", status="503"}[5m])) > 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Database connection failed"
+              description: "API cannot connect to the database. Readiness endpoint returning 503."
+              runbook_url: "https://docs.titanic-api.com/runbooks/database-connection"
+
+          # Traffic Alerts
+          - alert: NoTraffic
+            expr: |
+              sum(rate(flask_http_request_total[5m])) == 0
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "No traffic to API"
+              description: "Titanic API has received no traffic in the last 10 minutes."
+
+          - alert: TrafficSpike
+            expr: |
+              sum(rate(flask_http_request_total[1m]))
+              > 3 * sum(rate(flask_http_request_total[1h] offset 1h))
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Traffic spike detected"
+              description: "Current traffic is 3x higher than the previous hour average."
+
+          # HPA Alerts
+          - alert: HPAMaxedOut
+            expr: |
+              kube_horizontalpodautoscaler_status_current_replicas{horizontalpodautoscaler="titanic-api"}
+              == kube_horizontalpodautoscaler_spec_max_replicas{horizontalpodautoscaler="titanic-api"}
+            for: 15m
+            labels:
+              severity: warning
+            annotations:
+              summary: "HPA at maximum replicas"
+              description: "HPA has been at maximum replicas for 15 minutes. Consider increasing max replicas."
+
+      - name: prometheus-self-monitoring
+        rules:
+          - alert: PrometheusTargetDown
+            expr: up == 0
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Prometheus target down"
+              description: "Target {{ $labels.job }}/{{ $labels.instance }} is down."
+
+          - alert: PrometheusConfigReloadFailed
+            expr: prometheus_config_last_reload_successful == 0
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Prometheus config reload failed"
+              description: "Prometheus configuration reload has failed."

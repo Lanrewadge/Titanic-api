@@ -1,0 +1,65 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: titanic-api-policy
+  labels:
+    app.kubernetes.io/name: titanic-api
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: titanic-api
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow traffic from ingress controller
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 5000
+    # Allow traffic within namespace
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 5000
+  egress:
+    # Allow DNS
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+    # Allow database access
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: titanic-db
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: titanic-db-policy
+  labels:
+    app.kubernetes.io/name: titanic-db
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: titanic-db
+  policyTypes:
+    - Ingress
+  ingress:
+    # Only allow API pods to connect
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: titanic-api
+      ports:
+        - protocol: TCP
+          port: 5432

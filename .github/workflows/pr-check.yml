@@ -1,0 +1,83 @@
+name: PR Check
+
+on:
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  # ===========================================================================
+  # Validate Kubernetes Manifests
+  # ===========================================================================
+  validate-k8s:
+    name: Validate K8s Manifests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+
+      - name: Validate dev overlay
+        run: kubectl kustomize k8s/overlays/dev > /dev/null
+
+      - name: Validate staging overlay
+        run: kubectl kustomize k8s/overlays/staging > /dev/null
+
+      - name: Validate production overlay
+        run: kubectl kustomize k8s/overlays/production > /dev/null
+
+      - name: Run kube-linter
+        uses: stackrox/kube-linter-action@v1
+        with:
+          directory: k8s/base
+          config: .kube-linter.yaml
+        continue-on-error: true
+
+  # ===========================================================================
+  # Validate Dockerfile
+  # ===========================================================================
+  validate-docker:
+    name: Validate Dockerfile
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run Hadolint
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: warning
+
+  # ===========================================================================
+  # Build Test
+  # ===========================================================================
+  build-test:
+    name: Build Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image (no push)
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          target: production
+          push: false
+          tags: titanic-api:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Check image size
+        run: |
+          docker images titanic-api:test --format "{{.Size}}"
+          SIZE=$(docker images titanic-api:test --format "{{.Size}}" | sed 's/MB//')
+          echo "Image size: ${SIZE}MB"

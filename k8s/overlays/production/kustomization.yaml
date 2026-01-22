@@ -1,0 +1,31 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: titanic-production
+
+namePrefix: prod-
+
+resources:
+  - ../../base
+
+patches:
+  - path: patches/deployment.yaml
+  - path: patches/hpa.yaml
+  - path: patches/ingress.yaml
+  - path: patches/pdb.yaml
+
+# NOTE: In production, use sealed-secrets or external-secrets operator
+# These values should be injected via CI/CD or secret management tool
+secretGenerator:
+  - name: titanic-api-secret
+    behavior: replace
+    literals:
+      - POSTGRES_PASSWORD=REPLACE_VIA_CI_CD
+      - DATABASE_URL=postgresql+psycopg2://titanic:REPLACE_VIA_CI_CD@prod-titanic-db:5432/titanic
+      - JWT_SECRET_KEY=REPLACE_VIA_CI_CD
+
+configMapGenerator:
+  - name: titanic-api-config
+    behavior: merge
+    literals:
+      - FLASK_ENV=production

@@ -1,0 +1,28 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: titanic-dev
+
+namePrefix: dev-
+
+resources:
+  - ../../base
+
+patches:
+  - path: patches/deployment.yaml
+  - path: patches/hpa.yaml
+  - path: patches/ingress.yaml
+
+secretGenerator:
+  - name: titanic-api-secret
+    behavior: replace
+    literals:
+      - POSTGRES_PASSWORD=dev_password_123
+      - DATABASE_URL=postgresql+psycopg2://titanic:dev_password_123@dev-titanic-db:5432/titanic
+      - JWT_SECRET_KEY=dev-jwt-secret-key-not-for-production
+
+configMapGenerator:
+  - name: titanic-api-config
+    behavior: merge
+    literals:
+      - FLASK_ENV=development

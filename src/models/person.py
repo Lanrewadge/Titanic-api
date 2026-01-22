@@ -77,7 +77,7 @@ class Person(db.Model):
         Returns:
             The person matching the UUID as a Person instance
         """
-        return Person.query.get(person_uuid)
+        return db.session.get(Person, person_uuid)
 
     def __str__(self) -> str:
         """

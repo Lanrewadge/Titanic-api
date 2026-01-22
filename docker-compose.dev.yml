@@ -1,0 +1,25 @@
+version: "3.8"
+
+# Development override - use with: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+services:
+  api:
+    build:
+      target: development
+    container_name: titanic-api-dev
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://titanic:titanic_secret@db:5432/titanic
+      - FLASK_ENV=development
+      - FLASK_DEBUG=1
+    volumes:
+      # Hot-reload: mount source code
+      - ./src:/app/src:ro
+      - ./run.py:/app/run.py:ro
+      - ./tests:/app/tests:ro
+    ports:
+      - "5000:5000"
+      - "5678:5678"  # Debug port
+
+  db:
+    ports:
+      - "5432:5432"  # Expose DB for local tools

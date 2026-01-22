@@ -1,0 +1,88 @@
+# ClusterIssuer for Let's Encrypt (Staging)
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: devops@example.com
+    privateKeySecretRef:
+      name: letsencrypt-staging-key
+    solvers:
+      - http01:
+          ingress:
+            class: nginx
+---
+# ClusterIssuer for Let's Encrypt (Production)
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: devops@example.com
+    privateKeySecretRef:
+      name: letsencrypt-prod-key
+    solvers:
+      - http01:
+          ingress:
+            class: nginx
+---
+# Certificate for Titanic API (Production)
+# This creates the TLS secret referenced in the Ingress
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: titanic-api-tls
+  namespace: titanic-production
+spec:
+  secretName: titanic-api-tls
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+    - titanic-api.example.com
+    - api.titanic.example.com
+  # Renew 30 days before expiry
+  renewBefore: 720h
+  privateKey:
+    algorithm: RSA
+    size: 2048
+---
+# Certificate for Staging (uses staging issuer to avoid rate limits)
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: titanic-api-tls
+  namespace: titanic-staging
+spec:
+  secretName: titanic-api-tls
+  issuerRef:
+    name: letsencrypt-staging
+    kind: ClusterIssuer
+  dnsNames:
+    - staging.titanic-api.example.com
+  renewBefore: 720h
+  privateKey:
+    algorithm: RSA
+    size: 2048
+---
+# Certificate for Dev (uses staging issuer)
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: titanic-api-tls
+  namespace: titanic-dev
+spec:
+  secretName: titanic-api-tls
+  issuerRef:
+    name: letsencrypt-staging
+    kind: ClusterIssuer
+  dnsNames:
+    - dev.titanic-api.example.com
+  renewBefore: 720h
+  privateKey:
+    algorithm: RSA
+    size: 2048

@@ -1,0 +1,49 @@
+# Gitleaks configuration
+# https://github.com/gitleaks/gitleaks
+
+title = "Titanic API Gitleaks Config"
+
+[allowlist]
+  description = "Allowlisted files and paths"
+  paths = [
+    '''\.env\.example$''',
+    '''\.tfvars$''',
+    '''test.*''',
+    '''.*_test\.py$''',
+  ]
+
+[[rules]]
+  id = "aws-access-key"
+  description = "AWS Access Key"
+  regex = '''AKIA[0-9A-Z]{16}'''
+  tags = ["aws", "credentials"]
+
+[[rules]]
+  id = "aws-secret-key"
+  description = "AWS Secret Key"
+  regex = '''(?i)aws_secret_access_key\s*=\s*['\"]?([A-Za-z0-9/+=]{40})['\"]?'''
+  tags = ["aws", "credentials"]
+
+[[rules]]
+  id = "generic-api-key"
+  description = "Generic API Key"
+  regex = '''(?i)(api[_-]?key|apikey)\s*[:=]\s*['\"]?([a-zA-Z0-9_\-]{20,})['\"]?'''
+  tags = ["api", "key"]
+
+[[rules]]
+  id = "jwt-secret"
+  description = "JWT Secret"
+  regex = '''(?i)(jwt[_-]?secret|jwt[_-]?key)\s*[:=]\s*['\"]?([a-zA-Z0-9_\-]{16,})['\"]?'''
+  tags = ["jwt", "secret"]
+
+[[rules]]
+  id = "database-url"
+  description = "Database URL with credentials"
+  regex = '''(?i)(postgres|mysql|mongodb)://[^:]+:[^@]+@[^/]+'''
+  tags = ["database", "credentials"]
+
+[[rules]]
+  id = "private-key"
+  description = "Private Key"
+  regex = '''-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----'''
+  tags = ["key", "private"]
