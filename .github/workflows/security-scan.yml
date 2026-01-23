@@ -115,6 +115,7 @@ jobs:
           framework: kubernetes
           output_format: sarif
           output_file_path: checkov-k8s-results.sarif
+          config_file: .checkov.yaml
           soft_fail: true
 
       - name: Run Checkov on Dockerfile

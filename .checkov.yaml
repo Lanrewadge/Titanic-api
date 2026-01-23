@@ -1,0 +1,44 @@
+# Checkov configuration for Kubernetes security scanning
+# See: https://www.checkov.io/2.Basics/CLI%20Command%20Reference.html
+
+# Skip directories that contain Kustomize patches (partial resources)
+# Patches are merged with base manifests and should not be scanned in isolation
+skip-path:
+  - k8s/overlays/dev/patches
+  - k8s/overlays/staging/patches
+  - k8s/overlays/production/patches
+
+# Skip specific checks that are either:
+# 1. False positives for our use case
+# 2. Intentional design decisions with documented rationale
+skip-check:
+  # CKV_K8S_43: Image should use digest
+  # We use image tags in base manifests; digests are set by CD pipeline via kustomize
+  - CKV_K8S_43
+
+  # CKV_K8S_35: Prefer using secrets as files over secrets as environment variables
+  # While file-based secrets are more secure, environment variables are acceptable
+  # for our use case and are the standard approach for most applications
+  - CKV_K8S_35
+
+  # CKV_K8S_38: Service Account Tokens only mounted where necessary
+  # Prometheus requires SA token for Kubernetes service discovery
+  # db-backup requires SA token for IRSA (AWS IAM Roles for Service Accounts)
+  # Skip is applied globally; legitimate uses are documented in manifests
+  # - CKV_K8S_38  # Commented out - we handle this per-resource
+
+# Frameworks to check
+framework:
+  - kubernetes
+
+# Output format
+output:
+  - cli
+  - sarif
+
+# Compact output
+compact: true
+
+# Soft fail - don't fail the build on findings (recommended for initial adoption)
+# Set to false once all issues are resolved
+soft-fail: false
