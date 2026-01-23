@@ -135,6 +135,44 @@ resource "aws_dynamodb_table" "terraform_lock" {
   }
 }
 
+# KMS key for logs bucket encryption
+resource "aws_kms_key" "terraform_state_logs" {
+  description             = "KMS key for Terraform state logs encryption"
+  deletion_window_in_days = 30
+  enable_key_rotation     = true
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "Enable IAM User Permissions"
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
+        }
+        Action   = "kms:*"
+        Resource = "*"
+      },
+      {
+        Sid    = "Allow S3 Service"
+        Effect = "Allow"
+        Principal = {
+          Service = "s3.amazonaws.com"
+        }
+        Action = [
+          "kms:GenerateDataKey*",
+          "kms:Decrypt"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+
+  tags = {
+    Name = "${var.project_name}-terraform-state-logs-key"
+  }
+}
+
 # S3 bucket logging
 resource "aws_s3_bucket" "terraform_state_logs" {
   bucket = "${var.project_name}-terraform-state-logs"
@@ -149,6 +187,18 @@ resource "aws_s3_bucket_versioning" "terraform_state_logs" {
 
   versioning_configuration {
     status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "terraform_state_logs" {
+  bucket = aws_s3_bucket.terraform_state_logs.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.terraform_state_logs.arn
+    }
+    bucket_key_enabled = true
   }
 }
 

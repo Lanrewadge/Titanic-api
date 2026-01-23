@@ -20,6 +20,41 @@ locals {
   name_prefix = "${var.project_name}-${var.environment}"
 }
 
+# Get current AWS account ID
+data "aws_caller_identity" "current" {}
+
+# KMS key for backup encryption
+resource "aws_kms_key" "backups" {
+  description             = "KMS key for backup encryption"
+  deletion_window_in_days = 30
+  enable_key_rotation     = true
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "Enable IAM User Permissions"
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
+        }
+        Action   = "kms:*"
+        Resource = "*"
+      }
+    ]
+  })
+
+  tags = {
+    Name        = "${local.name_prefix}-backups-key"
+    Environment = var.environment
+  }
+}
+
+resource "aws_kms_alias" "backups" {
+  name          = "alias/${local.name_prefix}-backups"
+  target_key_id = aws_kms_key.backups.key_id
+}
+
 # S3 Bucket for backups
 resource "aws_s3_bucket" "backups" {
   bucket = "${local.name_prefix}-backups"
@@ -43,8 +78,10 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "backups" {
 
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm = "aws:kms"
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.backups.arn
     }
+    bucket_key_enabled = true
   }
 }
 
@@ -105,6 +142,59 @@ resource "aws_s3_bucket" "backups_replica" {
   }
 }
 
+resource "aws_s3_bucket_versioning" "backups_replica" {
+  count    = var.environment == "production" ? 1 : 0
+  provider = aws.replica
+  bucket   = aws_s3_bucket.backups_replica[0].id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "backups_replica" {
+  count    = var.environment == "production" ? 1 : 0
+  provider = aws.replica
+  bucket   = aws_s3_bucket.backups_replica[0].id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "aws:kms"
+    }
+    bucket_key_enabled = true
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "backups_replica" {
+  count    = var.environment == "production" ? 1 : 0
+  provider = aws.replica
+  bucket   = aws_s3_bucket.backups_replica[0].id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "backups_replica" {
+  count    = var.environment == "production" ? 1 : 0
+  provider = aws.replica
+  bucket   = aws_s3_bucket.backups_replica[0].id
+
+  rule {
+    id     = "replica-retention"
+    status = "Enabled"
+
+    expiration {
+      days = 365
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+  }
+}
+
 # IAM Role for backup jobs (IRSA)
 resource "aws_iam_role" "backup" {
   name = "${local.name_prefix}-backup"
@@ -145,6 +235,16 @@ resource "aws_iam_role_policy" "backup" {
         Resource = [
           aws_s3_bucket.backups.arn,
           "${aws_s3_bucket.backups.arn}/*"
+        ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "kms:Decrypt",
+          "kms:GenerateDataKey"
+        ]
+        Resource = [
+          aws_kms_key.backups.arn
         ]
       }
     ]

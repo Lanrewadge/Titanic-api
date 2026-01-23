@@ -213,10 +213,44 @@ module "rds_security_group" {
 }
 
 # ==============================================================================
+# KMS Key for Secrets Encryption
+# ==============================================================================
+resource "aws_kms_key" "secrets" {
+  description             = "KMS key for Secrets Manager encryption"
+  deletion_window_in_days = 30
+  enable_key_rotation     = true
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "Enable IAM User Permissions"
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
+        }
+        Action   = "kms:*"
+        Resource = "*"
+      }
+    ]
+  })
+
+  tags = {
+    Name = "${local.name_prefix}-secrets-key"
+  }
+}
+
+resource "aws_kms_alias" "secrets" {
+  name          = "alias/${local.name_prefix}-secrets"
+  target_key_id = aws_kms_key.secrets.key_id
+}
+
+# ==============================================================================
 # Secrets Manager
 # ==============================================================================
 resource "aws_secretsmanager_secret" "db_credentials" {
-  name = "${local.name_prefix}/db-credentials"
+  name       = "${local.name_prefix}/db-credentials"
+  kms_key_id = aws_kms_key.secrets.arn
 
   recovery_window_in_days = var.environment == "production" ? 30 : 0
 }
