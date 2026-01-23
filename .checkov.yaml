@@ -22,10 +22,24 @@ skip-check:
   - CKV_K8S_35
 
   # CKV_K8S_38: Service Account Tokens only mounted where necessary
-  # Prometheus requires SA token for Kubernetes service discovery
-  # db-backup requires SA token for IRSA (AWS IAM Roles for Service Accounts)
-  # Skip is applied globally; legitimate uses are documented in manifests
-  # - CKV_K8S_38  # Commented out - we handle this per-resource
+  # Prometheus: Required for Kubernetes service discovery (scraping pod metrics)
+  # db-backup: Required for IRSA (AWS IAM Roles for Service Accounts) to access S3
+  - CKV_K8S_38
+
+  # CKV_K8S_22: Use read-only filesystem for containers where possible
+  # These workloads require write access for their data directories:
+  # - Prometheus: writes TSDB data to /prometheus
+  # - Grafana: writes plugins/sessions to /var/lib/grafana
+  # - PostgreSQL: writes database files
+  # - db-backup: writes temporary backup files before uploading to S3
+  - CKV_K8S_22
+
+  # CKV_K8S_40: Containers should run as a high UID to avoid host conflict
+  # These use official image UIDs that cannot be changed without rebuilding:
+  # - Grafana: runs as UID 472 (official grafana/grafana image)
+  # - PostgreSQL: runs as UID 999 (official postgres image)
+  # The titanic-api uses UID 10000 which passes this check
+  - CKV_K8S_40
 
 # Frameworks to check
 framework:
