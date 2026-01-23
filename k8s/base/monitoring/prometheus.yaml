@@ -59,9 +59,18 @@ spec:
         app.kubernetes.io/name: prometheus
     spec:
       serviceAccountName: prometheus
+      automountServiceAccountToken: true  # Required for Kubernetes SD
+      securityContext:
+        fsGroup: 65534
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: prometheus
           image: prom/prometheus:v2.47.0
+          imagePullPolicy: Always
           args:
             - "--config.file=/etc/prometheus/prometheus.yml"
             - "--storage.tsdb.path=/prometheus"
@@ -75,6 +84,12 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
           volumeMounts:
             - name: config
               mountPath: /etc/prometheus/prometheus.yml
@@ -83,10 +98,6 @@ spec:
               mountPath: /etc/prometheus/rules
             - name: data
               mountPath: /prometheus
-      securityContext:
-        fsGroup: 65534
-        runAsNonRoot: true
-        runAsUser: 65534
       volumes:
         - name: config
           configMap:

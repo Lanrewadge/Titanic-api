@@ -2,6 +2,7 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: titanic-api
+  namespace: titanic
   labels:
     app.kubernetes.io/name: titanic-api
   annotations:

@@ -2,6 +2,7 @@ apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: db-backup
+  namespace: titanic
   labels:
     app.kubernetes.io/name: db-backup
     app.kubernetes.io/component: backup
@@ -21,14 +22,19 @@ spec:
             app.kubernetes.io/name: db-backup
         spec:
           serviceAccountName: db-backup
+          automountServiceAccountToken: true  # Required for IRSA
           restartPolicy: OnFailure
           securityContext:
             runAsNonRoot: true
-            runAsUser: 1000
-            fsGroup: 1000
+            runAsUser: 10000
+            runAsGroup: 10000
+            fsGroup: 10000
+            seccompProfile:
+              type: RuntimeDefault
           containers:
             - name: backup
-              image: postgres:15-alpine
+              image: postgres:15-alpine@sha256:c5ac446dbd73d33b4dc97f08493e3c0bdd90b7892c1be3e1c8b4c6460bc26dbb
+              imagePullPolicy: Always
               command:
                 - /bin/sh
                 - -c
@@ -100,6 +106,7 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: db-backup
+  namespace: titanic
   annotations:
     eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/titanic-api-backup
 ---
@@ -107,6 +114,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: db-backup
+  namespace: titanic
 rules:
   - apiGroups: [""]
     resources: ["secrets", "configmaps"]
@@ -116,9 +124,11 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: db-backup
+  namespace: titanic
 subjects:
   - kind: ServiceAccount
     name: db-backup
+    namespace: titanic
 roleRef:
   kind: Role
   name: db-backup

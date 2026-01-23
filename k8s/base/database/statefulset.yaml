@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: titanic-db
+  namespace: titanic
   labels:
     app.kubernetes.io/name: titanic-db
     app.kubernetes.io/component: database
@@ -17,23 +18,40 @@ spec:
         app.kubernetes.io/name: titanic-db
         app.kubernetes.io/component: database
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 999
         runAsGroup: 999
         fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: postgres
-          image: postgres:15-alpine
+          image: postgres:15-alpine@sha256:c5ac446dbd73d33b4dc97f08493e3c0bdd90b7892c1be3e1c8b4c6460bc26dbb
+          imagePullPolicy: Always
           ports:
             - name: postgres
               containerPort: 5432
               protocol: TCP
-          envFrom:
-            - configMapRef:
-                name: titanic-api-config
-            - secretRef:
-                name: titanic-api-secret
+          env:
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: titanic-api-config
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: titanic-api-config
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: titanic-api-secret
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
           resources:
             requests:
               cpu: 100m
@@ -72,6 +90,12 @@ spec:
               mountPath: /docker-entrypoint-initdb.d
           securityContext:
             allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            capabilities:
+              drop:
+                - ALL
       volumes:
         - name: init-scripts
           configMap:

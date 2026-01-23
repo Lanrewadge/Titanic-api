@@ -116,13 +116,18 @@ spec:
       labels:
         app.kubernetes.io/name: alertmanager
     spec:
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 65534
         runAsNonRoot: true
         runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: alertmanager
           image: prom/alertmanager:v0.26.0
+          imagePullPolicy: Always
           args:
             - "--config.file=/etc/alertmanager/alertmanager.yml"
             - "--storage.path=/alertmanager"

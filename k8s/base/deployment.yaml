@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: titanic-api
+  namespace: titanic
   labels:
     app.kubernetes.io/name: titanic-api
     app.kubernetes.io/component: api
@@ -26,15 +27,18 @@ spec:
         prometheus.io/path: "/metrics"
     spec:
       serviceAccountName: titanic-api
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: 1000
-        runAsGroup: 1000
-        fsGroup: 1000
+        runAsUser: 10000
+        runAsGroup: 10000
+        fsGroup: 10000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: api
-          image: titanic-api:latest
-          imagePullPolicy: IfNotPresent
+          image: ghcr.io/pipeops/titanic-api:v1.0.0
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 5000
@@ -42,8 +46,17 @@ spec:
           envFrom:
             - configMapRef:
                 name: titanic-api-config
-            - secretRef:
-                name: titanic-api-secret
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: titanic-api-secret
+                  key: DATABASE_URL
+            - name: JWT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: titanic-api-secret
+                  key: JWT_SECRET_KEY
           resources:
             requests:
               cpu: 100m
@@ -70,9 +83,18 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 10000
+            runAsGroup: 10000
             capabilities:
               drop:
                 - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
       affinity:
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
