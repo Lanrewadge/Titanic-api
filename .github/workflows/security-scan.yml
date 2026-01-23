@@ -108,28 +108,44 @@ jobs:
           output_file_path: checkov-terraform-results.sarif
           soft_fail: true
 
-      - name: Run Checkov on Kubernetes
-        uses: bridgecrewio/checkov-action@v12
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          directory: k8s/
-          framework: kubernetes
-          output_format: sarif
-          output_file_path: checkov-k8s-results.sarif
-          config_file: .checkov.yaml
-          soft_fail: true
+          python-version: "3.11"
+
+      - name: Install Checkov
+        run: pip install checkov
+
+      - name: Run Checkov on Kubernetes
+        run: |
+          checkov -d k8s/ \
+            --framework kubernetes \
+            --config-file .checkov.yaml \
+            --output sarif \
+            --output-file-path checkov-k8s-results.sarif \
+            --soft-fail
+        continue-on-error: true
 
       - name: Run Checkov on Dockerfile
-        uses: bridgecrewio/checkov-action@v12
-        with:
-          file: Dockerfile
-          framework: dockerfile
-          soft_fail: true
+        run: |
+          checkov -f Dockerfile \
+            --framework dockerfile \
+            --output cli \
+            --soft-fail
+        continue-on-error: true
 
-      - name: Upload Checkov results
+      - name: Upload Checkov Terraform results
         uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: checkov-terraform-results.sarif
+        continue-on-error: true
+
+      - name: Upload Checkov K8s results
+        uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: checkov-k8s-results.sarif
         continue-on-error: true
 
   # ===========================================================================
