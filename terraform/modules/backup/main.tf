@@ -94,6 +94,105 @@ resource "aws_s3_bucket_public_access_block" "backups" {
   restrict_public_buckets = true
 }
 
+# KMS key for backup logs encryption
+resource "aws_kms_key" "backups_logs" {
+  description             = "KMS key for backup logs encryption"
+  deletion_window_in_days = 30
+  enable_key_rotation     = true
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "Enable IAM User Permissions"
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
+        }
+        Action   = "kms:*"
+        Resource = "*"
+      },
+      {
+        Sid    = "Allow S3 Service"
+        Effect = "Allow"
+        Principal = {
+          Service = "s3.amazonaws.com"
+        }
+        Action = [
+          "kms:GenerateDataKey*",
+          "kms:Decrypt"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+
+  tags = {
+    Name        = "${local.name_prefix}-backups-logs-key"
+    Environment = var.environment
+  }
+}
+
+# S3 Bucket for backup access logs
+resource "aws_s3_bucket" "backups_logs" {
+  bucket = "${local.name_prefix}-backups-logs"
+
+  tags = {
+    Name        = "${local.name_prefix}-backups-logs"
+    Environment = var.environment
+  }
+}
+
+resource "aws_s3_bucket_versioning" "backups_logs" {
+  bucket = aws_s3_bucket.backups_logs.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "backups_logs" {
+  bucket = aws_s3_bucket.backups_logs.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.backups_logs.arn
+    }
+    bucket_key_enabled = true
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "backups_logs" {
+  bucket = aws_s3_bucket.backups_logs.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "backups_logs" {
+  bucket = aws_s3_bucket.backups_logs.id
+
+  rule {
+    id     = "expire-logs"
+    status = "Enabled"
+
+    expiration {
+      days = 90
+    }
+  }
+}
+
+# Enable access logging on the backups bucket
+resource "aws_s3_bucket_logging" "backups" {
+  bucket = aws_s3_bucket.backups.id
+
+  target_bucket = aws_s3_bucket.backups_logs.id
+  target_prefix = "backup-access-logs/"
+}
+
 # Lifecycle policy for backup retention
 resource "aws_s3_bucket_lifecycle_configuration" "backups" {
   bucket = aws_s3_bucket.backups.id

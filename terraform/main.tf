@@ -267,6 +267,204 @@ resource "aws_secretsmanager_secret_version" "db_credentials" {
   })
 }
 
+# Secrets Manager rotation (production only)
+resource "aws_secretsmanager_secret_rotation" "db_credentials" {
+  count               = var.environment == "production" ? 1 : 0
+  secret_id           = aws_secretsmanager_secret.db_credentials.id
+  rotation_lambda_arn = aws_lambda_function.secret_rotation[0].arn
+
+  rotation_rules {
+    automatically_after_days = 30
+  }
+
+  depends_on = [aws_lambda_permission.secret_rotation]
+}
+
+# Lambda function for secret rotation
+resource "aws_lambda_function" "secret_rotation" {
+  count         = var.environment == "production" ? 1 : 0
+  function_name = "${local.name_prefix}-secret-rotation"
+  role          = aws_iam_role.secret_rotation[0].arn
+  handler       = "lambda_function.lambda_handler"
+  runtime       = "python3.11"
+  timeout       = 30
+
+  filename         = data.archive_file.secret_rotation[0].output_path
+  source_code_hash = data.archive_file.secret_rotation[0].output_base64sha256
+
+  vpc_config {
+    subnet_ids         = module.vpc.private_subnets
+    security_group_ids = [module.rds_security_group.security_group_id]
+  }
+
+  environment {
+    variables = {
+      SECRETS_MANAGER_ENDPOINT = "https://secretsmanager.${var.aws_region}.amazonaws.com"
+    }
+  }
+
+  tags = {
+    Name = "${local.name_prefix}-secret-rotation"
+  }
+}
+
+data "archive_file" "secret_rotation" {
+  count       = var.environment == "production" ? 1 : 0
+  type        = "zip"
+  output_path = "${path.module}/lambda/secret_rotation.zip"
+
+  source {
+    content  = <<-EOF
+import boto3
+import json
+import string
+import secrets
+
+def lambda_handler(event, context):
+    """Secrets Manager RDS PostgreSQL rotation handler."""
+    arn = event['SecretId']
+    token = event['ClientRequestToken']
+    step = event['Step']
+
+    client = boto3.client('secretsmanager')
+
+    if step == "createSecret":
+        # Generate new password
+        alphabet = string.ascii_letters + string.digits
+        new_password = ''.join(secrets.choice(alphabet) for _ in range(32))
+
+        current = client.get_secret_value(SecretId=arn, VersionStage="AWSCURRENT")
+        secret_dict = json.loads(current['SecretString'])
+        secret_dict['password'] = new_password
+
+        client.put_secret_value(
+            SecretId=arn,
+            ClientRequestToken=token,
+            SecretString=json.dumps(secret_dict),
+            VersionStages=['AWSPENDING']
+        )
+    elif step == "setSecret":
+        # Update RDS password
+        pending = client.get_secret_value(SecretId=arn, VersionId=token, VersionStage="AWSPENDING")
+        secret_dict = json.loads(pending['SecretString'])
+
+        import psycopg2
+        conn = psycopg2.connect(
+            host=secret_dict['host'].split(':')[0],
+            database=secret_dict['database'],
+            user=secret_dict['username'],
+            password=client.get_secret_value(SecretId=arn, VersionStage="AWSCURRENT")['SecretString']
+        )
+        conn.autocommit = True
+        with conn.cursor() as cur:
+            cur.execute(f"ALTER USER {secret_dict['username']} WITH PASSWORD %s", (secret_dict['password'],))
+        conn.close()
+    elif step == "testSecret":
+        # Test new credentials
+        pending = client.get_secret_value(SecretId=arn, VersionId=token, VersionStage="AWSPENDING")
+        secret_dict = json.loads(pending['SecretString'])
+
+        import psycopg2
+        conn = psycopg2.connect(
+            host=secret_dict['host'].split(':')[0],
+            database=secret_dict['database'],
+            user=secret_dict['username'],
+            password=secret_dict['password']
+        )
+        conn.close()
+    elif step == "finishSecret":
+        # Promote pending to current
+        metadata = client.describe_secret(SecretId=arn)
+        for version, stages in metadata['VersionIdsToStages'].items():
+            if "AWSCURRENT" in stages and version != token:
+                client.update_secret_version_stage(
+                    SecretId=arn,
+                    VersionStage="AWSCURRENT",
+                    MoveToVersionId=token,
+                    RemoveFromVersionId=version
+                )
+                break
+
+    return {"statusCode": 200}
+EOF
+    filename = "lambda_function.py"
+  }
+}
+
+resource "aws_iam_role" "secret_rotation" {
+  count = var.environment == "production" ? 1 : 0
+  name  = "${local.name_prefix}-secret-rotation"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "lambda.amazonaws.com"
+        }
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "secret_rotation" {
+  count = var.environment == "production" ? 1 : 0
+  name  = "${local.name_prefix}-secret-rotation"
+  role  = aws_iam_role.secret_rotation[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "secretsmanager:DescribeSecret",
+          "secretsmanager:GetSecretValue",
+          "secretsmanager:PutSecretValue",
+          "secretsmanager:UpdateSecretVersionStage"
+        ]
+        Resource = aws_secretsmanager_secret.db_credentials.arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "kms:Decrypt",
+          "kms:GenerateDataKey"
+        ]
+        Resource = aws_kms_key.secrets.arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "ec2:CreateNetworkInterface",
+          "ec2:DeleteNetworkInterface",
+          "ec2:DescribeNetworkInterfaces"
+        ]
+        Resource = "*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "logs:CreateLogGroup",
+          "logs:CreateLogStream",
+          "logs:PutLogEvents"
+        ]
+        Resource = "arn:aws:logs:*:*:*"
+      }
+    ]
+  })
+}
+
+resource "aws_lambda_permission" "secret_rotation" {
+  count         = var.environment == "production" ? 1 : 0
+  statement_id  = "AllowSecretsManagerInvocation"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.secret_rotation[0].function_name
+  principal     = "secretsmanager.amazonaws.com"
+}
+
 # ==============================================================================
 # IAM Role for External Secrets Operator
 # ==============================================================================

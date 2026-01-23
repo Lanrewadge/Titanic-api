@@ -9,3 +9,4 @@ resources:
   - prometheus-rules.yaml
   - alertmanager.yaml
   - grafana.yaml
+  - networkpolicy.yaml
