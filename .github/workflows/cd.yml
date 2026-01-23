@@ -20,6 +20,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
+  # Note: github.repository may contain uppercase, but Docker requires lowercase
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
@@ -40,6 +41,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set lowercase image name
+        id: image-name
+        run: echo "IMAGE_NAME_LC=${IMAGE_NAME,,}" >> $GITHUB_OUTPUT
+        env:
+          IMAGE_NAME: ${{ github.repository }}
+
       - name: Set up kubectl
         uses: azure/setup-kubectl@v3
 
@@ -51,7 +58,7 @@ jobs:
       - name: Update image tag
         run: |
           cd k8s/overlays/dev
-          kustomize edit set image titanic-api=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          kustomize edit set image titanic-api=${{ env.REGISTRY }}/${{ steps.image-name.outputs.IMAGE_NAME_LC }}:${{ github.sha }}
 
       - name: Deploy to Dev
         run: |
@@ -101,6 +108,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set lowercase image name
+        id: image-name
+        run: echo "IMAGE_NAME_LC=${IMAGE_NAME,,}" >> $GITHUB_OUTPUT
+        env:
+          IMAGE_NAME: ${{ github.repository }}
+
       - name: Set up kubectl
         uses: azure/setup-kubectl@v3
 
@@ -112,7 +125,7 @@ jobs:
       - name: Update image tag
         run: |
           cd k8s/overlays/staging
-          kustomize edit set image titanic-api=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          kustomize edit set image titanic-api=${{ env.REGISTRY }}/${{ steps.image-name.outputs.IMAGE_NAME_LC }}:${{ github.sha }}
 
       - name: Deploy to Staging
         run: |
@@ -202,6 +215,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set lowercase image name
+        id: image-name
+        run: echo "IMAGE_NAME_LC=${IMAGE_NAME,,}" >> $GITHUB_OUTPUT
+        env:
+          IMAGE_NAME: ${{ github.repository }}
+
       - name: Set up kubectl
         uses: azure/setup-kubectl@v3
 
@@ -213,7 +232,7 @@ jobs:
       - name: Update image tag
         run: |
           cd k8s/overlays/production
-          kustomize edit set image titanic-api=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          kustomize edit set image titanic-api=${{ env.REGISTRY }}/${{ steps.image-name.outputs.IMAGE_NAME_LC }}:${{ github.sha }}
 
       - name: Deploy to Production
         run: |
