@@ -1,13 +1,4 @@
 # Bootstrap: Create S3 bucket and DynamoDB table for Terraform state
-# Run this ONCE before other terraform commands
-#
-# Usage:
-#   cd terraform/bootstrap
-#   terraform init
-#   terraform plan
-#   terraform apply
-#
-# After running this, update terraform/environments/backend-*.hcl with the outputs
 
 terraform {
   required_version = ">= 1.5.0"

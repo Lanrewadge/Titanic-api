@@ -5,9 +5,9 @@ on:
     branches: [main, develop]
 
 jobs:
-  # ===========================================================================
+
   # Validate Kubernetes Manifests
-  # ===========================================================================
+
   validate-k8s:
     name: Validate K8s Manifests
     runs-on: ubuntu-latest
@@ -35,9 +35,9 @@ jobs:
           config: .kube-linter.yaml
         continue-on-error: true
 
-  # ===========================================================================
+  
   # Validate Dockerfile
-  # ===========================================================================
+
   validate-docker:
     name: Validate Dockerfile
     runs-on: ubuntu-latest
@@ -52,9 +52,9 @@ jobs:
           dockerfile: Dockerfile
           failure-threshold: warning
 
-  # ===========================================================================
+  
   # Build Test
-  # ===========================================================================
+  
   build-test:
     name: Build Test
     runs-on: ubuntu-latest

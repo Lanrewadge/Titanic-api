@@ -20,13 +20,12 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  # Note: github.repository may contain uppercase, but Docker requires lowercase
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  # ===========================================================================
+  
   # Deploy to Dev
-  # ===========================================================================
+  
   deploy-dev:
     name: Deploy to Dev
     runs-on: ubuntu-latest
@@ -90,9 +89,9 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
         continue-on-error: true
 
-  # ===========================================================================
+  
   # Deploy to Staging
-  # ===========================================================================
+  
   deploy-staging:
     name: Deploy to Staging
     runs-on: ubuntu-latest
@@ -197,9 +196,9 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
         continue-on-error: true
 
-  # ===========================================================================
+  
   # Deploy to Production (Manual Approval Required)
-  # ===========================================================================
+  
   deploy-production:
     name: Deploy to Production
     runs-on: ubuntu-latest
@@ -329,9 +328,9 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
         continue-on-error: true
 
-  # ===========================================================================
+  
   # Rollback (Manual Trigger)
-  # ===========================================================================
+  
   rollback:
     name: Rollback
     runs-on: ubuntu-latest

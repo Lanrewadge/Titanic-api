@@ -10,9 +10,9 @@ on:
     - cron: "0 9 * * 1"
 
 jobs:
-  # ===========================================================================
+  
   # Container Image Scan
-  # ===========================================================================
+  
   container-scan:
     name: Container Image Scan
     runs-on: ubuntu-latest
@@ -51,9 +51,9 @@ jobs:
           severity: "CRITICAL"
           vuln-type: "os,library"
 
-  # ===========================================================================
+  
   # Dependency Scan
-  # ===========================================================================
+  
   dependency-scan:
     name: Dependency Scan
     runs-on: ubuntu-latest
@@ -85,9 +85,9 @@ jobs:
           pip install safety
           safety check -r requirements.txt --full-report || true
 
-  # ===========================================================================
+  
   # Infrastructure as Code Scan
-  # ===========================================================================
+  
   iac-scan:
     name: IaC Security Scan
     runs-on: ubuntu-latest
@@ -148,9 +148,9 @@ jobs:
           sarif_file: checkov-k8s-results.sarif
         continue-on-error: true
 
-  # ===========================================================================
+
   # Secret Scan
-  # ===========================================================================
+
   secret-scan:
     name: Secret Scan
     runs-on: ubuntu-latest
@@ -172,9 +172,9 @@ jobs:
           path: ./
           extra_args: --only-verified
 
-  # ===========================================================================
+
   # SAST (Static Application Security Testing)
-  # ===========================================================================
+
   sast:
     name: SAST
     runs-on: ubuntu-latest
@@ -204,9 +204,9 @@ jobs:
           sarif_file: bandit-results.sarif
         continue-on-error: true
 
-  # ===========================================================================
+
   # Security Report
-  # ===========================================================================
+
   report:
     name: Security Report
     runs-on: ubuntu-latest

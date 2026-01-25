@@ -8,13 +8,12 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  # Note: github.repository may contain uppercase, but Docker requires lowercase
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  # ===========================================================================
+  
   # Lint & Test
-  # ===========================================================================
+
   test:
     name: Lint & Test
     runs-on: ubuntu-latest
@@ -51,9 +50,8 @@ jobs:
           files: ./coverage.xml
           fail_ci_if_error: false
 
-  # ===========================================================================
   # Security Scan
-  # ===========================================================================
+
   security:
     name: Security Scan
     runs-on: ubuntu-latest
@@ -80,9 +78,9 @@ jobs:
         with:
           sarif_file: "trivy-results.sarif"
 
-  # ===========================================================================
+  
   # Build & Push
-  # ===========================================================================
+  
   build:
     name: Build & Push
     runs-on: ubuntu-latest

@@ -34,9 +34,9 @@ locals {
   ]
 }
 
-# ==============================================================================
+
 # VPC
-# ==============================================================================
+
 module "vpc" {
   source  = "terraform-aws-modules/vpc/aws"
   version = "~> 5.0"
@@ -68,9 +68,8 @@ module "vpc" {
   }
 }
 
-# ==============================================================================
 # EKS Cluster
-# ==============================================================================
+
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "~> 19.0"
@@ -143,9 +142,9 @@ module "eks" {
   }
 }
 
-# ==============================================================================
+
 # RDS PostgreSQL
-# ==============================================================================
+
 resource "random_password" "db_password" {
   length  = 32
   special = false
@@ -212,9 +211,9 @@ module "rds_security_group" {
   ]
 }
 
-# ==============================================================================
+
 # KMS Key for Secrets Encryption
-# ==============================================================================
+
 resource "aws_kms_key" "secrets" {
   description             = "KMS key for Secrets Manager encryption"
   deletion_window_in_days = 30
@@ -245,9 +244,9 @@ resource "aws_kms_alias" "secrets" {
   target_key_id = aws_kms_key.secrets.key_id
 }
 
-# ==============================================================================
+
 # Secrets Manager
-# ==============================================================================
+
 resource "aws_secretsmanager_secret" "db_credentials" {
   name       = "${local.name_prefix}/db-credentials"
   kms_key_id = aws_kms_key.secrets.arn
@@ -465,9 +464,9 @@ resource "aws_lambda_permission" "secret_rotation" {
   principal     = "secretsmanager.amazonaws.com"
 }
 
-# ==============================================================================
+
 # IAM Role for External Secrets Operator
-# ==============================================================================
+
 module "external_secrets_irsa" {
   source  = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts-eks"
   version = "~> 5.0"
@@ -485,9 +484,8 @@ module "external_secrets_irsa" {
   }
 }
 
-# ==============================================================================
 # IAM Role for AWS Load Balancer Controller
-# ==============================================================================
+
 module "lb_controller_irsa" {
   source  = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts-eks"
   version = "~> 5.0"
